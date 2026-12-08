@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser AI Speech — On-device speech recognition &amp; synthesis</title>
+<meta name="description" content="Record your voice, transcribe it with a real Whisper model running on-device via Transformers.js, then speak the transcript back — no server, no upload.">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1 data-i18n="title">Browser AI Speech</h1>
+    <p class="subtitle" data-i18n="subtitle">On-device speech recognition (Whisper) + speech synthesis — a full voice pipeline that never sends audio to a server.</p>
+  </div>
+  <button id="langToggle" class="btn ghost" type="button">日本語</button>
+</header>
+
+<main>
+  <ol class="pipeline" aria-label="Pipeline">
+    <li id="stepRecord" class="active">1 · Record</li>
+    <li id="stepTranscribe">2 · Transcribe</li>
+    <li id="stepSpeak">3 · Speak</li>
+  </ol>
+
+  <section class="card" id="modelCard">
+    <h2 data-i18n="modelHeading">Neural model</h2>
+    <p class="muted" data-i18n="modelDesc">Whisper tiny (~39 MB, quantized), executed with ONNX Runtime Web (WebAssembly) inside this page. The model downloads once from Hugging Face and is cached by the browser.</p>
+    <div class="row">
+      <button id="loadModelBtn" class="btn primary" type="button" data-i18n="loadModel">Load model</button>
+      <span id="modelStatus" class="status" role="status">Not loaded</span>
+    </div>
+    <div id="progressWrap" class="progress-wrap hidden" aria-hidden="true">
+      <div id="progressBar" class="progress-bar" style="width:0%"></div>
+    </div>
+    <p id="modelError" class="error hidden"></p>
+    <p id="fallbackNote" class="notice hidden"></p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="recordHeading">Record or upload audio</h2>
+    <div class="row wrap">
+      <button id="recordBtn" class="btn primary" type="button" data-state="idle" data-i18n="record">Start recording</button>
+      <span id="recStatus" class="status" role="status"></span>
+      <label class="btn" for="uploadInput" data-i18n="upload">Upload audio file</label>
+      <input id="uploadInput" type="file" accept="audio/*" class="sr-only">
+      <button id="downloadWavBtn" class="btn" type="button" disabled data-i18n="downloadWav">Download recording (.wav)</button>
+      <button id="demoBtn" class="btn" type="button" data-i18n="demo">Use demo transcript</button>
+    </div>
+    <p class="muted small" data-i18n="privacy">Your audio never leaves this device. Transcription runs locally in WebAssembly.</p>
+    <div class="row">
+      <label for="langSelect" data-i18n="langLabel">Spoken language</label>
+      <select id="langSelect">
+        <option value="auto" selected>Auto-detect</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="zh">中文</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="ko">한국어</option>
+      </select>
+      <button id="transcribeBtn" class="btn primary" type="button" data-i18n="transcribe">Transcribe</button>
+      <span id="latency" class="status"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="transcriptHeading">Transcript</h2>
+    <textarea id="transcript" rows="6" data-i18n-placeholder="transcriptHint" placeholder="Record your voice or upload an audio file, then transcribe it — fully on-device."></textarea>
+    <div class="row wrap">
+      <span id="wordCount" class="status"></span>
+      <span id="speakTime" class="status"></span>
+    </div>
+    <div class="row wrap">
+      <button id="exportTxtBtn" class="btn" type="button" disabled>Export .txt</button>
+      <button id="exportSrtBtn" class="btn" type="button" disabled>Export .srt</button>
+      <button id="exportJsonBtn" class="btn" type="button" disabled>Export .json</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="ttsHeading">Speak it back</h2>
+    <textarea id="ttsText" rows="3" placeholder="Text to speak (defaults to the transcript)"></textarea>
+    <div class="grid">
+      <label>Voice
+        <select id="voiceSelect"></select>
+      </label>
+      <label>Language
+        <select id="ttsLang">
+          <option value="en-US" selected>English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="ja-JP">日本語</option>
+          <option value="zh-CN">中文</option>
+          <option value="es-ES">Español</option>
+          <option value="fr-FR">Français</option>
+          <option value="de-DE">Deutsch</option>
+          <option value="ko-KR">한국어</option>
+        </select>
+      </label>
+      <label>Rate <span id="rateVal">1.00×</span>
+        <input id="rateRange" type="range" min="0.5" max="2" step="0.05" value="1">
+      </label>
+      <label>Pitch <span id="pitchVal">1.00</span>
+        <input id="pitchRange" type="range" min="0" max="2" step="0.05" value="1">
+      </label>
+    </div>
+    <div class="row">
+      <button id="speakBtn" class="btn primary" type="button" disabled data-i18n="speak">Speak it</button>
+      <span id="speakStatus" class="status" role="status">Idle</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="howHeading">How it works</h2>
+    <ol class="how">
+      <li data-i18n="how1">Record with the microphone (MediaRecorder) or upload an audio file — audio is decoded and resampled to 16 kHz in the page.</li>
+      <li data-i18n="how2">Whisper tiny transcribes the audio on-device with timestamps (Transformers.js + ONNX Runtime Web). If the model cannot load, the built-in Web Speech API takes over live transcription.</li>
+      <li data-i18n="how3">The transcript is spoken back with the Speech Synthesis API — pick a voice, rate and pitch — and can be exported as .txt, .srt or .json.</li>
+    </ol>
+  </section>
+</main>
+
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
